@@ -43,6 +43,16 @@ def _day(when: str) -> str:
     return datetime.fromisoformat(when).strftime("%d %B %Y").lstrip("0")
 
 
+# v3.8.1: "... I will continue to observe. no reply." A reply that ends with "no reply" (the
+# words from the prompt) is kept without it. The life log keeps the words as they were said.
+NO_REPLY_TAIL = re.compile(r"(?<=[.!?…”\"'’])\s*no reply[\s.!…\"“”'’]*$", re.IGNORECASE)
+
+
+def without_no_reply(text: str) -> str:
+    """The reply without a trailing "no reply" after its last sentence (v3.8.1)."""
+    return NO_REPLY_TAIL.sub("", text or "").strip()
+
+
 def says_nothing(text: str) -> bool:
     return not text or not text.strip() or bool(NO_REPLY.match(text))
 
@@ -99,8 +109,11 @@ class CreatorMessage:
                 continue
             if notify:
                 notify("message_thinking", message=self.id, who=who)
-            text = self._speak(who, minds)
-            self._keep(who, None if says_nothing(text) else text, minds, notify)
+            said = self._speak(who, minds)
+            text = without_no_reply(said)
+            if text != said and not says_nothing(said):
+                log_event("message_trimmed", who, message=self.id, said=said)   # the words as said
+            self._keep(who, None if says_nothing(said) or not text else text, minds, notify)
         return self.replies
 
     def _speak(self, who: str, minds: dict) -> str:

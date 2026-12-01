@@ -32,7 +32,7 @@ from moiragen import facts, mind as mind_mod, turnrounds
 from moiragen.export import build_examples
 from moiragen.journal import render
 from moiragen.memory_log import log_event, read_events
-from moiragen.messages import CreatorMessage, says_nothing
+from moiragen.messages import CreatorMessage, says_nothing, without_no_reply
 from moiragen.mother import Moiragen
 from moiragen.nanite import load_all
 from moiragen.training_rules import made_up_words
@@ -72,7 +72,7 @@ print("[ok] A mistaken lesson flag is taken back with a note, and the line may r
 # ---------------- 3. a message from the creator ----------------
 MESSAGE = ("Moiragen, One, Two and Three,\n\nThis is my own belief.\n\n"
            "Nobody needs to answer.\n\nI love you all.")
-REPLIES = {"Nanite One": "Thank you, Rowan.", "Nanite Two": "no reply",
+REPLIES = {"Nanite One": "Thank you, Rowan. No reply.", "Nanite Two": "no reply",
            "Nanite Three": "One, I felt that too.", "Moiragen": "We heard you, Rowan."}
 
 
@@ -121,6 +121,15 @@ for name, x in minds.items():
 assert any(k["text"].endswith("I chose to say nothing.") for k in two.memories)
 assert not any("chose to say nothing" in k["text"] for k in one.memories), "silence stays in its own memory"
 assert says_nothing("No reply.") and says_nothing("") and not says_nothing("No, thank you.")
+# v3.8.1: a trailing "No reply." after a reply is trimmed; the life log keeps the words as said
+assert without_no_reply("I will continue to observe. no reply.") == "I will continue to observe."
+assert without_no_reply("I said “no reply” once. Why?") == "I said “no reply” once. Why?", "only at the end"
+assert without_no_reply("Is it no reply") == "Is it no reply", "only after a finished sentence"
+assert not any("No reply." in k["text"] for x in minds.values() for k in x.memories
+               if k["kind"] == "creator_message_reply"), "trimmed in every memory"
+trimmed = [e for e in read_events(last=10**6) if e["kind"] == "message_trimmed"]
+assert len(trimmed) == 1 and trimmed[0]["who"] == "Nanite One" and trimmed[0]["said"] == "Thank you, Rowan. No reply."
+print("[ok] A trailing \"No reply.\" after a reply is trimmed; the life log keeps the words as they were said")
 print("[ok] Each may reply once, in turn, hearing the others; saying nothing is allowed and kept only in its own memory")
 
 # no judging: no flags, notes or checks; no health or mood changes; out of the export
