@@ -267,6 +267,8 @@ class TrainingRules:
         in its own line (v3.4)."""
         text = "\n".join([example["system"]] + [m["content"] for m in example["messages"]] + [example["reply"]])
         flat, reply = plain(text), plain(example["reply"])
+        if example.get("message"):
+            return "message"                            # v3.8: a reply to the creator's own message
         if self.copied_in_lesson(example):
             return "copied"                             # v3.7: a copy inside a lesson
         if any(w in flat for w in self.made_up):

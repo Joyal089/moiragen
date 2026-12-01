@@ -170,6 +170,26 @@ def _stems(text: str) -> set[str]:
     return {w[:5] for w in _content_words(text) if w not in _VERBS}
 
 
+def _what_it_did(part: str) -> str:
+    """v3.8: "I spoke to you about the vibration" -> "to you about the vibration". The verb is
+    only the kind of action: memories tell the same talk as "I told Nanite One: ..." or
+    "I said: ...", so "spoke" never matched and a true memory was called made up. What the
+    action was ABOUT is what must be in a memory."""
+    m = DID.search(part)
+    return m.group("what") if m else part
+
+
+def _talk_found(part: str, texts: list[str]) -> bool | None:
+    """v3.8: is what it says it did found in one of its memories? None when the line names
+    nothing to look for. Half of what the action was about, at least one word, must be in
+    one memory: "the vibration" in "I told Nanite One: ... it feels like a vibration"."""
+    stems = _stems(_what_it_did(part))
+    if not stems:
+        return None
+    need = max(1, (len(stems) + 1) // 2)
+    return any(len(stems & _stems(t)) >= need for t in texts)
+
+
 def _backed_up(claim_stems: set[str], texts: list[str]) -> bool:
     """True if one earlier line holds at least half of the claim's important words
     (at least two). Too few words to check: give the benefit of the doubt."""
@@ -221,7 +241,17 @@ def _texts_of(name: str, events: list[dict], claim: str) -> list[str]:
 
 
 def sentence_is_supported(claim: dict, who: str, question: str, events: list[dict]) -> bool:
-    """A sentence is backed up only if every kind of claim in it is."""
+    """A sentence is backed up only if every kind of claim in it is.
+
+    v3.8: when the sentence points at something it did ("when I spoke to you about the
+    vibration") and that is found in its memories, the sentence refers to a real memory and
+    is never called made up, even if its other words ("connect this flow") are new."""
+    mine = None
+    for kind, _, part in claim["kinds"]:
+        if kind == "event":
+            mine = mine if mine is not None else _texts_of(who, events, claim["text"])
+            if _talk_found(part, mine):
+                return True
     for kind, other, part in claim["kinds"]:
         if kind == "past" and not claim_is_supported(claim["text"], who, question, events):
             return False
@@ -231,8 +261,8 @@ def sentence_is_supported(claim: dict, who: str, question: str, events: list[dic
                 [t for t in _texts_of(who, events, claim["text"]) if other in t]
             if not _backed_up(_stems(claim["text"]), texts):
                 return False
-        if kind == "event" and not _backed_up(_stems(part), _texts_of(who, events, claim["text"])):
-            return False
+        if kind == "event" and not _backed_up(_stems(_what_it_did(part)), mine or []):
+            return False                     # what it says it did is in none of its memories
     return True
 
 

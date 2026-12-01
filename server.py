@@ -33,6 +33,10 @@ Endpoints:
     POST /api/lesson/answer {"answer": "..."}   the helper's answer to the waiting question
     GET  /api/lesson                 the lesson so far: questions, answers, whose question waits
     POST /api/lesson/resume {"id": "l..."}   v3.6: go on with a paused lesson (from the life log)
+    POST /api/message    {"text": "...", "by": "<name>"}   v3.8: a message from the creator, shared
+                         word for word; each member may reply once or say nothing (not a lesson:
+                         no judging, no scores, no health changes; all nanites need energy above 70)
+    GET  /api/message                the latest message and its replies
                          (teaching only: no internet, tools or network for the minds)
     POST /api/active     "I'm here": the viewer sends this when you move the mouse or type
                          (at most once a minute). Without any sign of you for 10 minutes,
@@ -89,6 +93,11 @@ class LessonBody(BaseModel):
 
 class LessonAnswerBody(BaseModel):
     answer: str
+
+
+class MessageBody(BaseModel):
+    text: str
+    by: str = ""
 
 
 class LessonResumeBody(BaseModel):
@@ -251,6 +260,17 @@ def create_app(mind: Mind | None = None, start_mind: bool = True) -> FastAPI:
     @app.get("/api/lesson")
     def lesson_state():
         return app.state.mind.lesson_state()
+
+    @app.post("/api/message")
+    async def message(body: MessageBody):
+        """v3.8: a message from the creator, word for word, to all four."""
+        if not body.text.strip():
+            raise HTTPException(400, "The message is empty")
+        return await run_job(app.state.mind.share_message, body.text.strip(), body.by.strip() or CREATOR)
+
+    @app.get("/api/message")
+    def message_state():
+        return app.state.mind.message_state()
 
     @app.post("/api/active")
     def active():

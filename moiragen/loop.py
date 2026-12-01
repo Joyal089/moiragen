@@ -58,6 +58,7 @@ from .story import story_path, write_daily_story
 from .storytime import moiragen_says, tell_story
 from .styles import describe as describe_style
 from .lessons import Lesson, low_energy, not_ready_text
+from .messages import CreatorMessage
 from .turnrounds import moiragen_speaks, turn_rounds
 
 # --- Tunable numbers ---
@@ -102,6 +103,7 @@ class Mind:
         self.listeners = []
         self.inbox = queue.Queue()
         self.lesson: Lesson | None = None      # v3.3: the lesson whose questions are going on
+        self.message: CreatorMessage | None = None    # v3.8: the latest message from the creator
         self.tick_count = 0
         self.last_inner = 0.0
         self.idle_after = idle_after
@@ -333,6 +335,14 @@ class Mind:
     def lesson_state(self) -> dict:
         return self.lesson.state() if self.lesson else {}
 
+    def share_message(self, text: str, by: str = CREATOR, timeout: float = 1200) -> dict:
+        """v3.8 (messages.py): share the creator's own message word for word; each member may
+        reply once or say nothing. Not a lesson: no judging, no scores, no health changes."""
+        return self.call(self.handle_share_message, text, by, timeout=timeout)
+
+    def message_state(self) -> dict:
+        return self.message.state() if self.message else {}
+
     # The jobs themselves (always run in the mind's thread):
     def handle_chat(self, nanite_id: str, text: str) -> dict:
         n = self.nanites[nanite_id]
@@ -431,6 +441,18 @@ class Mind:
         if not self.lesson:
             raise ValueError("There is no lesson yet.")
         return self.lesson.answer(text, self._minds(), notify=self.emit)
+
+    def handle_share_message(self, text: str, by: str) -> dict:
+        if self.lesson and not self.lesson.done:
+            raise ValueError(f"The lesson \"{self.lesson.title}\" is still going on.")
+        tired = low_energy(self.nanites)
+        if tired:
+            raise ValueError(not_ready_text(tired))
+        self.message = CreatorMessage(text, by, rng=self.rng)
+        self.message.share(self._minds(), notify=self.emit)
+        self.message.reply_all(self._minds(), notify=self.emit)
+        self._vitals()
+        return self.message.state()
 
     def handle_talk_to_moiragen(self, text: str) -> dict:
         self.emit("chat", **{"from": "user", "to": "Moiragen", "text": text})

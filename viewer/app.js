@@ -544,6 +544,24 @@ function lessonAnswer(e) {
   feed("lesson", `Claude Code ${verb} for ${e.who}: ${e.answer}`, e.time);
 }
 
+// v3.8: a message from the creator (not a lesson) shows in the same panel, with each reply
+function messageReply(e) {
+  const li = e.text ? html("li", "lesson-q", `${e.who}: ${e.text}`)
+                    : html("li", "lesson-none", `${e.who} chose to say nothing.`);
+  $("lesson-qa").append(li);
+  $("lesson-status").textContent = "";
+  setThinking(e.who, false);
+}
+
+async function messageLoad() {         // after a reload: the latest message and its replies
+  try {
+    const s = await (await fetch("/api/message")).json();
+    if (!s.id) return;
+    lessonShow({ title: `Message from ${s.by}`, by: s.by, time: s.time, text: s.text });
+    for (const r of s.replies) messageReply(r);
+  } catch { /* no message yet */ }
+}
+
 function lessonNone(e) {
   const li = html("li", "lesson-none", `${e.who} has no${e.after ? " more" : ""} questions.`);
   $("lesson-qa").append(li);
@@ -564,7 +582,7 @@ async function lessonLoad() {          // after a reload: the lesson so far
     }
   } catch { /* the panel just stays empty */ }
 }
-lessonLoad();
+lessonLoad().then(messageLoad);
 
 // ---------------------------------------------------------------------------
 // Turn Rounds (v3.1): one asks, the other three answer. The answers are shown as
@@ -817,6 +835,18 @@ function handleEvent(e) {
     case "lesson_answer":      lessonAnswer(e); break;
     case "lesson_member_answer": lessonMemberAnswer(e); break;
     case "lesson_no_question": lessonNone(e); break;
+    case "creator_message":
+      lessonShow({ title: `Message from ${e.by}`, by: e.by, time: e.time, text: e.text });
+      feed("message", `${e.by} shares a message`, e.time);
+      break;
+    case "message_thinking":
+      $("lesson-status").textContent = `${e.who} may reply, or say nothing…`;
+      setThinking(e.who, true);
+      break;
+    case "creator_message_reply":
+      messageReply(e);
+      feed("message", e.text ? `${e.who} replies: ${e.text}` : `${e.who} says nothing`, e.time);
+      break;
     case "lesson_pass":
       $("lesson-qa").append(html("li", "lesson-none", `${e.who} chose not to ask this turn.`));
       setThinking(e.who, false);

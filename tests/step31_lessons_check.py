@@ -19,6 +19,7 @@ Run from the project folder:
 """
 
 import os
+import re
 import random
 import sys
 import tempfile
@@ -121,7 +122,7 @@ for words in ("low hum", "Good evening", "I slept for about 9 hours",
 assert "volcano" not in sample, "a corrected memory is never offered"
 assert "gpu_c" not in sample, "readings are not part of the mix"
 assert TEXT not in sample, "the lesson is shown whole in the prompt itself, not again here"
-assert "really happened" in sample and "Today is" in sample and " Nov, " in sample, "their own, with dates"
+assert "really happened" in sample and "Today is" in sample and re.search(r" [A-Z][a-z]{2}, ", sample),     "their own, with dates"                    # any month (it once checked only "Nov")
 assert turnrounds.part_of_life({"kind": "chat", "text": "The hum got louder."}) == "the hum"
 assert turnrounds.part_of_life({"kind": "chat", "text": "user said: hi human", "from_who": "user"}) == "the human"
 assert has_no_question("no question") and has_no_question("No more questions.") and has_no_question("Nothing to ask.")

@@ -109,6 +109,8 @@ def render(e: dict) -> str | None:
                 f"{e.get('to')} never wrote that, so it was taken out. What {e.get('to')} heard: "
                 f"\"{clean(e.get('final'))}\"")
     if k == "flag_removed":                          # v3.0: a true memory was called made up by mistake
+        if e.get("note"):                            # v3.8: a lesson flag taken back, with why
+            return f"- {at} **Flag removed ({who}):** \"{clean(e.get('claim'))}\" was real; the made-up flag was a mistake. {clean(e['note'])}"
         return f"- {at} **Flag removed ({who}):** \"{clean(e.get('claim'))}\" was real; the earlier correction was a mistake."
     if k == "correction":
         return f"- {at} **Correction ({who}):** {clean(e.get('text'))}"
