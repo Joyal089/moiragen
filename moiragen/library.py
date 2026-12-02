@@ -47,7 +47,12 @@ REST_BELOW = 40                  # questions pause when a nanite's energy drops 
 CHAPTERS_SHOWN = 2               # whole chapters from its memory when it chooses a question
 NOTHING = re.compile(r"^\W*(?:nothing|no comment|no reply|i (?:have|['’]ve got) nothing to (?:say|add))\W*$",
                      re.IGNORECASE)
-SENTENCE = re.compile(r"(?<=[.!?…])[\"”’']?\s+(?=\S)")
+# v4.0.1: a sentence ends before a capital letter (or a quote and a capital), so a pause inside
+# one ("It's… complicated") is not taken for its end
+SENTENCE = re.compile(r"(?<=[.!?…])[\"”’']?\s+(?=[\"“‘']?[A-Z0-9])")
+QUOTED_LINES = re.compile(r"([.!?…,])[\"”]\s+[\"“]")    # “One line.” “Another.” -> One line. Another.
+# v4.0.1: a trailing "Nothing." after a real line (as with "No reply." in v3.8.1) is trimmed
+NOTHING_TAIL = re.compile(r"([.!?…][\"”]?)\s+[\"“]?nothing[\s.!…\"”]*$", re.IGNORECASE)
 NOTE_MARK = re.compile(r"\\?\[\d+\\?\]")       # the book's numbered notes: "\[12\]"
 
 
@@ -270,8 +275,13 @@ class LibraryVisit:
 
 def first_sentences(text: str, keep: int = TALK_SENTENCES) -> str:
     """The first one or two sentences of what it said."""
-    text = " ".join((text or "").split())
-    return " ".join(SENTENCE.split(text)[:keep]).strip()
+    text = QUOTED_LINES.sub(r"\1 ", " ".join((text or "").split()))
+    text = NOTHING_TAIL.sub(r"\1", text)       # "It's an impasse. Nothing." -> "It's an impasse."
+    kept = " ".join(SENTENCE.split(text)[:keep]).strip().strip("\"“”").strip()
+    curly = "".join(c for c in kept if c in "“”")
+    if curly != "“”" * (len(curly) // 2) or kept.count('"') % 2:      # a quote cut in half: no quotes
+        kept = re.sub(r"[\"“”]", "", kept).strip()
+    return kept
 
 
 # ---------------- questions after the whole book ----------------

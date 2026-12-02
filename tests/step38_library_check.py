@@ -127,6 +127,15 @@ said = visit.said()
 assert said[0] == {"who": "Nanite One", "part": "opening", "text": "I like that we read it together. It felt calm."}
 assert said[1]["who"] == "Nanite Two" and said[1]["text"] == first_sentences(LONG) == \
     "The mirror test is strange. I keep wondering about the dot.", "at most two sentences"
+# v4.0.1: a pause inside a sentence is not its end, and quotes around each line go
+assert first_sentences("It’s… complicated.” “The fridge example stuck with me. To not notice it…” “Is that "
+                       "possible for us?") == "It’s… complicated. The fridge example stuck with me."
+assert first_sentences("It seems… layered,” I said. “Like building blocks. Two, did you?") == \
+    "It seems… layered, I said. Like building blocks.", "a quote cut in half loses its marks"
+assert first_sentences("I liked “the hard problem” best. It stays with me. More.") == \
+    "I liked “the hard problem” best. It stays with me.", "a whole quote stays"
+assert first_sentences("It’s…an impasse.” Nothing.") == "It’s…an impasse.", "a trailing \"Nothing.\" goes"
+assert first_sentences("There is nothing.") == "There is nothing.", "\"nothing\" inside a sentence stays"
 quiet = [(e["who"], e["part"], e["why"]) for e in read_events("library_quiet", last=100)]
 assert ("Nanite Three", "opening", "nothing") in quiet and ("Moiragen", "opening", "nothing") in quiet, quiet
 # after part 2: One says COPY first, then Three says the same words: a copy counts as nothing
