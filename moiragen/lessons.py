@@ -189,7 +189,12 @@ class Lesson:
         given = next((e for e in events if e["kind"] == "lesson_given"), None)
         if not given:
             raise ValueError(f"No lesson {lesson_id} in the life log.")
+        if given.get("book") and cls is Lesson:          # v4.0: questions after a Library book
+            from .library import BookQuestions
+            return BookQuestions.resume(lesson_id, rng)
         lesson = cls(given["title"], given["text"], given.get("by", CREATOR), rng=rng)
+        if given.get("book"):
+            lesson.book = given["book"]
         lesson.id, lesson.time = lesson_id, given["time"]
         last = None
         for e in events:
@@ -222,6 +227,14 @@ class Lesson:
         echo_guard.allow(lesson.text)
         log_event("lesson_resumed", "mind", lesson=lesson_id, title=lesson.title, questions=len(lesson.qa))
         return lesson
+
+    def intro(self) -> str:
+        """What the lesson was, at the top of a member's answer prompt (v4.0: a hook)."""
+        return f"Today {self.by} (the human) shared a lesson with you, \"{self.title}\":\n{self.text}"
+
+    def memories_for(self, mind) -> str:
+        """The memory part of its prompt when it asks or answers (v4.0: a hook)."""
+        return lesson_memories(mind.memories, self.rng, self.id)
 
     def named_answers(self, member: str) -> int:
         """How many named questions this member has answered in this lesson."""
@@ -367,8 +380,7 @@ class Lesson:
 
     def _answer_once(self, member: str, asker: str, question: str, minds: dict) -> str:
         mind = minds[member]
-        context = (f"Today {self.by} (the human) shared a lesson with you, \"{self.title}\":\n{self.text}\n\n"
-                   f"{self.heard()}\n\n{lesson_memories(mind.memories, self.rng, self.id)}")
+        context = f"{self.intro()}\n\n{self.heard()}\n\n{self.memories_for(mind)}"
         labels = {"lesson": self.id}
         if member == "Moiragen":
             text = moiragen_speaks(mind, f"{asker} asks you: {question}", None, "lesson_member_answer",
@@ -494,7 +506,7 @@ class Lesson:
 
     def _speak_once(self, who: str, minds: dict, prompt: str) -> str:
         mind = minds[who]
-        memories = lesson_memories(mind.memories, self.rng, self.id)
+        memories = self.memories_for(mind)
         labels = {"lesson": self.id}
         if who == "Moiragen":
             text = moiragen_speaks(mind, prompt, None, "lesson_question", situation="", memories=memories,

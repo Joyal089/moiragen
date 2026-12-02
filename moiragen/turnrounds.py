@@ -282,6 +282,8 @@ def part_of_life(m: dict) -> str:
         return "sleep"
     if m["kind"] in ("lesson_heard", "lesson_qa"):
         return "lessons"
+    if m["kind"].startswith("library_"):          # v4.0: the visit, the chapters read, the talk
+        return "the Library"
     if HUM.search(text):
         return "the hum"
     if m["kind"] in ("story_time", "story", "path_story") or LABEL.search(text):

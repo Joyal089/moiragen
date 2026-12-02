@@ -86,6 +86,25 @@
       </div>
     </section>
 
+    <!-- v4.0 The Library: a real room in their home. The shelf of books, how far each is read, and the talk -->
+    <section class="card" id="library">
+      <h2>Library</h2>
+      <p class="muted" id="library-empty">The shelf is empty.</p>
+      <ul class="shelf" id="library-shelf"></ul>
+      <p class="muted" id="library-status"></p>
+      <ol id="library-talk"></ol>
+    </section>
+
+    <!-- v4.0 The reading view: the whole book, opened from the shelf -->
+    <dialog id="reader" aria-labelledby="reader-title">
+      <div class="reader-head">
+        <b id="reader-title"></b>
+        <button id="reader-close" aria-label="Close the book">Close</button>
+      </div>
+      <p class="muted" id="reader-progress"></p>
+      <article id="reader-text"></article>
+    </dialog>
+
     <!-- v3.1 Turn Rounds: one asks, three answer (A, B, C without names), the asker replies, then the reveal -->
     <section class="card" id="rounds">
       <div class="rounds-head">

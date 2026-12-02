@@ -39,6 +39,14 @@ Endpoints:
                          word for word; each member may reply once or say nothing (not a lesson:
                          no judging, no scores, no health changes; all nanites need energy above 70)
     GET  /api/message                the latest message and its replies
+    GET  /api/library                v4.0: the Library's shelf, and how far each book has been read
+    GET  /api/library/{id}           one book: its text (markdown), parts in reading order, what was said
+    POST /api/library/read {"book": "awareness", "message": "...", "parts": 3}   v4.0: the visit; the
+                         first time, the creator's words (everyone above 70); then the book is read
+                         part by part (all, or "parts" of it), with a little talk after each part.
+                         No energy. Goes on where it stopped.
+    POST /api/library/questions {"book": "awareness"}   v4.0: after the whole book, questions as in a
+                         lesson (then /api/lesson/next, /answer, ...); everyone above 70 to start
                          (teaching only: no internet, tools or network for the minds)
     POST /api/active     "I'm here": the viewer sends this when you move the mouse or type
                          (at most once a minute). Without any sign of you for 10 minutes,
@@ -61,6 +69,7 @@ from pydantic import BaseModel
 from moiragen.config import CREATOR
 from moiragen.drive import after_backup
 from moiragen.llm import BrainError
+from moiragen.library import Book, LibraryVisit, shelf
 from moiragen.loop import Mind
 
 HOST, PORT = "127.0.0.1", 8765
@@ -108,6 +117,16 @@ class LessonResumeBody(BaseModel):
 
 class LessonAckBody(BaseModel):
     text: str
+
+
+class LibraryReadBody(BaseModel):
+    book: str
+    message: str = ""
+    parts: int | None = None
+
+
+class LibraryBookBody(BaseModel):
+    book: str
 
 
 class TurnRoundsBody(BaseModel):
@@ -281,6 +300,30 @@ def create_app(mind: Mind | None = None, start_mind: bool = True) -> FastAPI:
     @app.get("/api/message")
     def message_state():
         return app.state.mind.message_state()
+
+    @app.get("/api/library")
+    def library():
+        """v4.0: the books on the shelf, and how far each has been read."""
+        return {"books": [{**b, **LibraryVisit(b["id"]).state()} for b in shelf()]}
+
+    @app.get("/api/library/{book_id}")
+    def library_book(book_id: str):
+        try:
+            book = Book(book_id)
+        except ValueError as e:
+            raise HTTPException(404, str(e))
+        visit = LibraryVisit(book_id)
+        return {**visit.state(), "markdown": book.markdown,
+                "order": [{"part": p, "label": book.label(p)} for p in book.parts],
+                "read": visit.done_parts(), "said": visit.said()}
+
+    @app.post("/api/library/read")
+    async def library_read(body: LibraryReadBody):
+        return await run_job(app.state.mind.library_read, body.book.strip(), body.message.strip(), body.parts)
+
+    @app.post("/api/library/questions")
+    async def library_questions(body: LibraryBookBody):
+        return await run_job(app.state.mind.library_questions, body.book.strip())
 
     @app.post("/api/active")
     def active():

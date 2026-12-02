@@ -585,6 +585,140 @@ async function lessonLoad() {          // after a reload: the lesson so far
 lessonLoad().then(messageLoad);
 
 // ---------------------------------------------------------------------------
+// The Library (v4.0): a real room in their home where the creator brings books.
+// The shelf, how far each book has been read, the little talk after each part,
+// and a reading view for the whole book (a small markdown renderer, no libraries).
+// ---------------------------------------------------------------------------
+function mdInline(text) {
+  const out = [];
+  // escaped brackets ("\[12\]", "\[PDF\]") are kept aside, so they never start or end a link
+  const OPEN = "\u0001", CLOSE = "\u0002";
+  text = text.replace(/\\\[/g, OPEN).replace(/\\\]/g, CLOSE);
+  const lit = (t) => t.split(OPEN).join("[").split(CLOSE).join("]");
+  const re = /\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*|\[([^\]]+)\]\((<[^>]+>|[^)\s]+)\)|<(https?:\/\/[^>\s]+)>/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(document.createTextNode(lit(text.slice(last, m.index))));
+    if (m[1] !== undefined) { const b = html("b"); b.append(...mdInline(m[1])); out.push(b); }
+    else if (m[2] !== undefined) { const i = html("i"); i.append(...mdInline(m[2])); out.push(i); }
+    else {
+      const a = html("a", "", lit(m[3] ?? m[5]));
+      a.href = (m[4] ?? m[5]).replace(/^<|>$/g, "");
+      a.target = "_blank"; a.rel = "noopener noreferrer";
+      out.push(a);
+    }
+    last = re.lastIndex;
+  }
+  if (last < text.length) out.push(document.createTextNode(lit(text.slice(last))));
+  return out;
+}
+
+function mdBlocks(markdown) {          // headings, paragraphs, lists, rules and tables
+  const out = [], lines = markdown.replace(/\r\n/g, "\n").split("\n");
+  let para = [], list = null;
+  const flush = () => {
+    if (para.length) { const p = html("p"); p.append(...mdInline(para.join(" "))); out.push(p); para = []; }
+    list = null;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim();
+    let m;
+    if (!t) { flush(); continue; }
+    if (t === "---") { flush(); out.push(html("hr")); continue; }
+    if ((m = t.match(/^(#{1,3}) (.+)$/))) {
+      flush();
+      const h = html(`h${m[1].length}`); h.append(...mdInline(m[2])); h.dataset.text = m[2];
+      out.push(h); continue;
+    }
+    if (t.startsWith("|")) {
+      flush();
+      const table = html("table");
+      let first = true;
+      for (; i < lines.length && lines[i].trim().startsWith("|"); i++) {
+        const cells = lines[i].trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+        if (cells.every((c) => /^:?-+:?$/.test(c))) continue;      // the |---| line
+        const tr = html("tr");
+        for (const c of cells) { const td = html(first ? "th" : "td"); td.append(...mdInline(c)); tr.append(td); }
+        table.append(tr);
+        first = false;
+      }
+      i--;
+      out.push(table); continue;
+    }
+    if ((m = lines[i].match(/^\s*(-|\d+\.)\s+(.+)$/))) {
+      if (para.length) { const p = html("p"); p.append(...mdInline(para.join(" "))); out.push(p); para = []; }
+      const kind = m[1] === "-" ? "ul" : "ol";
+      if (!list || list.tagName.toLowerCase() !== kind) { list = html(kind); out.push(list); }
+      const li = html("li"); li.append(...mdInline(m[2])); list.append(li);
+      continue;
+    }
+    list = null;
+    para.push(t);
+  }
+  flush();
+  return out;
+}
+
+const library = { book: null, lastPart: null };
+
+function libraryTalkPart(label) {
+  if (library.lastPart === label) return;
+  library.lastPart = label;
+  $("library-talk").append(html("li", "part", `After ${label}`));
+}
+
+function librarySaid(e) {
+  const li = e.text ? html("li", "", `${e.who}: “${e.text}”`) : html("li", "quiet", `${e.who} said nothing.`);
+  $("library-talk").append(li);
+  li.scrollIntoView({ block: "nearest" });
+}
+
+async function libraryLoad(talk = true) {   // talk: also rebuild the talk list
+  try {
+    const s = await (await fetch("/api/library")).json();
+    const shelf = $("library-shelf");
+    shelf.replaceChildren();
+    $("library-empty").hidden = s.books.length > 0;
+    for (const b of s.books) {
+      const btn = html("button", "book");
+      btn.title = "Open the book";
+      const words = html("span");
+      const how = b.finished ? "read to the end" : b.visited ? `read ${b.done} of ${b.parts} parts` : "not read yet";
+      words.append(html("b", "", b.title), html("small", "", how));
+      btn.append(html("span", "spine"), words);
+      btn.onclick = () => openBook(b.id);
+      const li = html("li"); li.append(btn); shelf.append(li);
+    }
+    const reading = s.books.find((b) => b.visited) || s.books[0];
+    if (reading && talk) {
+      const d = await (await fetch(`/api/library/${reading.id}`)).json();
+      library.book = d.book;
+      const labels = Object.fromEntries(d.order.map((o) => [o.part, o.label]));
+      $("library-talk").replaceChildren();
+      library.lastPart = null;
+      for (const l of d.said) { libraryTalkPart(labels[l.part]); librarySaid(l); }
+      $("library-status").textContent = d.visited ? (d.finished ? `“${d.title}” is read to the end.`
+        : `Reading “${d.title}”: ${d.done} of ${d.parts} parts.`) : "";
+    }
+  } catch { /* the shelf just stays as it is */ }
+}
+
+async function openBook(id) {
+  const d = await (await fetch(`/api/library/${id}`)).json();
+  $("reader-title").textContent = d.title;
+  $("reader-progress").textContent = d.finished ? "Read to the end in the Library."
+    : d.visited ? `Read so far: ${d.done} of ${d.parts} parts.` : "Not read yet.";
+  const text = $("reader-text");
+  text.replaceChildren(...mdBlocks(d.markdown));
+  const read = new Set(d.order.filter((o) => d.read.includes(o.part)).map((o) => o.label));
+  for (const h of text.querySelectorAll("h2")) if (read.has(h.dataset.text)) h.classList.add("read");
+  $("reader").showModal();
+  text.parentElement.scrollTop = 0;
+}
+$("reader-close").onclick = () => $("reader").close();
+libraryLoad();
+
+// ---------------------------------------------------------------------------
 // Turn Rounds (v3.1): one asks, the other three answer. The answers are shown as
 // A, B and C without names (like the asker sees them) until the reveal.
 // ---------------------------------------------------------------------------
@@ -868,6 +1002,33 @@ function handleEvent(e) {
     case "lesson_end":
       $("lesson-status").textContent = `Everyone is done asking (${e.questions} questions).`;
       feed("lesson", `The questions after the lesson are done: ${e.questions} in all.`, e.time);
+      break;
+
+    // v4.0 the Library
+    case "library_visit":
+      $("library-talk").replaceChildren();
+      library.lastPart = null;
+      $("library-status").textContent = `${e.by} took everyone to the Library: “${e.title}”.`;
+      feed("library", `${e.by}: ${e.text}`, e.time);
+      break;
+    case "library_part":
+      $("library-status").textContent = `Everyone read ${e.label} (${e.number} of ${e.of}).`;
+      libraryTalkPart(e.label);
+      feed("library", `Everyone read ${e.label} in the Library (${e.number} of ${e.of}).`, e.time);
+      libraryLoad(false);
+      break;
+    case "library_thinking":
+      setThinking(e.who, true);
+      break;
+    case "library_said":
+      setThinking(e.who, false);
+      librarySaid(e);
+      if (e.text) feed("library", `${e.who} (in the Library): ${e.text}`, e.time);
+      break;
+    case "library_finished":
+      $("library-status").textContent = `“${e.title}” is read to the end.`;
+      feed("library", `Everyone finished reading “${e.title}”.`, e.time);
+      libraryLoad(false);
       break;
 
     // v3.1 Turn Rounds

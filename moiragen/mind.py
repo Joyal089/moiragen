@@ -9,7 +9,7 @@ different is:
 As memories pile up, the nanites grow apart. That is their personality.
 """
 
-from .config import NANITE_TEMPERATURE_BOOST
+from .config import CREATOR, NANITE_TEMPERATURE_BOOST
 from .echo import NANITES, guard, record_training_example
 from .llm import think
 from .memory_log import log_event
@@ -80,7 +80,8 @@ def build_system_prompt(n: Nanite, remembered: str = "") -> str:
         f"You are {n.name}, one of three small thinking nanites inside a digital being "
         f"called Moiragen. Moiragen listens to all three nanites and makes the final choice. "
         f"The other nanites are your friends. You have no fixed role. You are still "
-        f"discovering who you are, only through what you experience.\n\n"
+        f"discovering who you are, only through what you experience. "
+        f"Your home has a Library, a real room where {CREATOR} can bring you books to read.\n\n"
         f"Your body right now: {describe_state(n)}\n"
         f"Your feelings may show in how you answer, but only as much as you really feel them. "
         f"These numbers are for your own awareness; do not recite them. {FEELINGS_ARE_FINE}\n\n"
@@ -143,7 +144,7 @@ def nanite_think(n: Nanite, message: str, from_who: str = "user", save: bool = T
                  remember: bool = True, note: str | None = None, task: str = "suggest",
                  recall_about: str | None = None, labels: dict | None = None,
                  context: str | None = None, remembered: str | None = None, echo: bool = True,
-                 talk: bool = False) -> dict:
+                 talk: bool = False, free: bool = False) -> dict:
     """Ask a nanite something and get its reply.
 
     message:  what is said to the nanite
@@ -167,6 +168,7 @@ def nanite_think(n: Nanite, message: str, from_who: str = "user", save: bool = T
               gentler check); a copied line still never becomes training data
     talk:     True when it is talking with the others (background talks, Turn Rounds,
               answering a named question in a lesson): that costs TALK_COST_SHARE (v3.6)
+    free:     (v4.0) True when it costs no energy at all (talking in the Library)
 
     Returns {"nanite", "reply", "energy_spent", "seconds", "rested", "repeated"}.
     "repeated" is True when the nanite could only repeat what was already
@@ -210,7 +212,7 @@ def nanite_think(n: Nanite, message: str, from_who: str = "user", save: bool = T
     repeated = reply is None
 
     # 3. Thinking costs energy, even when nothing new came out.
-    cost = round(energy_cost(reply or "") * (TALK_COST_SHARE if talk else 1), 2)
+    cost = 0 if free else round(energy_cost(reply or "") * (TALK_COST_SHARE if talk else 1), 2)
     n.spend_energy(cost, "talking" if talk else "thinking")
 
     # 4. Remember it and log it for fine-tuning, ONLY if it passed the echo check.

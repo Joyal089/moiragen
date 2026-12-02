@@ -135,6 +135,19 @@ def render(e: dict) -> str | None:
         return f"- {at} _(Turn Rounds: the made-up memory check would flag {who}'s {e.get('part')}: {claims})_"
     if k == "turn_rounds_paused":
         return f"- {at} _{clean(e.get('text'))}_"
+    if k == "library_visited":                       # v4.0: the Library
+        return (f"\n#### {at} In the Library: \"{clean(e.get('title'))}\"\n\n"
+                f"> {e.get('by')} said: {clean(e.get('text'))}\n")
+    if k == "library_part_read" and who == "mind":
+        return f"- {at} _Everyone read {clean(e.get('label'))} in the Library_"
+    if k == "library_said":
+        return f"- {at} **{who}** (in the Library): \"{clean(e.get('text'))}\""
+    if k == "library_quiet":
+        why = " (its words copied an earlier line, so they count as nothing)" if e.get("why") == "copied" else ""
+        return f"- {at} _{who} said nothing{why}_"
+    if k == "lesson_given" and e.get("book"):        # v4.0: questions after a Library book
+        return (f"\n#### {at} Library questions with {e.get('by')}: \"{clean(e.get('title'))}\"\n\n"
+                f"> {clean(e.get('text'))}\n")
     if k == "lesson_given":                          # v3.3: a lesson from the human
         return (f"\n#### {at} Lesson from {e.get('by')}: \"{clean(e.get('title'))}\"\n\n"
                 f"> {clean(e.get('text'))}\n")

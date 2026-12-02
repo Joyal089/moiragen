@@ -197,6 +197,7 @@ WORTH = {"chat": 2, "thought": 1, "decision": 3, "verdict": 3, "feedback": 3, "m
          "not_chosen": 1, "helped": 3, "helped_by": 3, "learned_from": 3, "explained": 1, "reconsidered": 1,
          "story_time": 2, "wait_and_see": 1, "reflection": 1, "story": 2, "early_life": 3, "lesson": 2,
          "lesson_heard": 3, "lesson_qa": 3,                     # v3.3: what the human taught, and the answers
+         "library_visit": 3, "library_read": 2, "library_talk": 2,   # v4.0: the Library
          "restored": 1, "rebuilt": 3, "slept": 0.5}
 NEVER = {"falling_asleep", "noticed", "rest", "story_note"}       # say nothing of their own
 WITH_THE_HUMAN = re.compile(r"^user said:|\bThe human asked us:|\bThe human said\b")
@@ -345,6 +346,8 @@ def recent_line(memory: dict) -> str:
     text = relabel(memory["text"])
     if memory["kind"] == "lesson_heard" and len(text) > LESSON_ROOM:
         text = text[:LESSON_ROOM].rsplit(" ", 1)[0] + "… (the whole lesson is kept in my memory)"
+    if memory["kind"] == "library_read" and len(text) > LESSON_ROOM:          # v4.0: a chapter of a book
+        text = text[:LESSON_ROOM].rsplit(" ", 1)[0] + "… (the whole chapter is kept in my memory)"
     return f"- [{memory['kind']}] {text}"
 
 
@@ -360,7 +363,8 @@ def short(memory: dict, topic: set[str]) -> str:
     label = label.group(0) if label else ""
     sides = re.split(r"\s\|\s(?=I replied:|I said:|They replied:|They did not|Claude Code \(|"
                      r"(?:Nanite (?:One|Two|Three)|Moiragen|I) answered:)", text[len(label):])
-    room = 2 * CLIP if memory["kind"] in ("early_life", "correction", "lesson_heard", "lesson_qa") else None
+    room = 2 * CLIP if memory["kind"] in ("early_life", "correction", "lesson_heard", "lesson_qa",
+                                         "library_visit", "library_talk") else None
     if memory["kind"] == "lesson_qa":
         # v3.4: the question is shown whole (clipped to its first words it was copied as an
         # opener: "It's… intriguing. This "copy",…"); the answer is shortened as usual.

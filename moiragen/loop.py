@@ -58,6 +58,7 @@ from .story import story_path, write_daily_story
 from .storytime import moiragen_says, tell_story
 from .styles import describe as describe_style
 from .lessons import Lesson, low_energy, not_ready_text
+from .library import BookQuestions, LibraryVisit
 from .messages import CreatorMessage
 from .turnrounds import moiragen_speaks, turn_rounds
 
@@ -347,6 +348,16 @@ class Mind:
     def message_state(self) -> dict:
         return self.message.state() if self.message else {}
 
+    def library_read(self, book: str, message: str = "", parts: int | None = None, timeout: float = 3600) -> dict:
+        """v4.0 (library.py): the visit to the Library. The first time, the creator's words are
+        shared; then they read the book part by part (all that is left, or `parts` of it), each
+        may say a little after each part. Costs no energy. Goes on where it stopped."""
+        return self.call(self.handle_library_read, book, message, parts, timeout=timeout)
+
+    def library_questions(self, book: str, timeout: float = 300) -> dict:
+        """v4.0: questions about a book, only after the whole book is read (then /api/lesson/*)."""
+        return self.call(self.handle_library_questions, book, timeout=timeout)
+
     # The jobs themselves (always run in the mind's thread):
     def handle_chat(self, nanite_id: str, text: str) -> dict:
         n = self.nanites[nanite_id]
@@ -462,6 +473,31 @@ class Mind:
         self.message.reply_all(self._minds(), notify=self.emit)
         self._vitals()
         return self.message.state()
+
+    def handle_library_read(self, book: str, message: str, parts: int | None) -> dict:
+        if self.lesson and not self.lesson.done:
+            raise ValueError(f"The lesson \"{self.lesson.title}\" is still going on.")
+        visit = LibraryVisit(book, rng=self.rng)
+        if not visit.visited():
+            if not message:
+                raise ValueError("The first visit needs the creator's words about it (\"message\").")
+            tired = low_energy(self.nanites)             # everyone above 70 to start the visit
+            if tired:
+                raise ValueError(not_ready_text(tired))
+            visit.visit(message, self._minds(), notify=self.emit)
+        out = visit.read(self._minds(), notify=self.emit, max_parts=parts)
+        self._vitals()
+        return {**out, "said": visit.said()}
+
+    def handle_library_questions(self, book: str) -> dict:
+        if self.lesson and not self.lesson.done:
+            raise ValueError(f"The lesson \"{self.lesson.title}\" is still going on.")
+        tired = low_energy(self.nanites)
+        if tired:
+            raise ValueError(not_ready_text(tired))
+        self.lesson = BookQuestions.start(book, rng=self.rng)
+        self.lesson.give(self._minds(), notify=self.emit)
+        return self.lesson.state()
 
     def handle_talk_to_moiragen(self, text: str) -> dict:
         self.emit("chat", **{"from": "user", "to": "Moiragen", "text": text})

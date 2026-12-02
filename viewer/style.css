@@ -238,3 +238,37 @@ input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-of
 #lesson-qa .a.waiting { color: var(--muted); font-style: italic; }
 #lesson-qa .lesson-none { color: var(--muted); font-style: italic; list-style: none; margin-left: -20px; }
 .feed .tag.lesson { color: var(--accent); }
+
+/* ---------- v4.0 the Library: the shelf, the talk, and the reading view ---------- */
+.shelf { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.shelf .book { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 8px 10px; }
+.shelf .spine { flex: none; width: 10px; height: 38px; border-radius: 3px; background: linear-gradient(var(--accent), var(--core-2)); }
+.shelf .book b { display: block; font-weight: 650; color: var(--text); }
+.shelf .book small { color: var(--muted); }
+#library-status { margin-top: 8px; }
+#library-talk { padding-left: 20px; margin: 8px 0 0; font-size: 13px; max-height: 260px; overflow: auto; }
+#library-talk li { margin-bottom: 6px; }
+#library-talk li.part { list-style: none; margin-left: -20px; color: var(--accent); font-size: 12px; margin-top: 8px; }
+#library-talk li.quiet { color: var(--muted); font-style: italic; }
+#reader {
+  width: min(820px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0;
+  background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius);
+}
+#reader::backdrop { background: rgba(0, 0, 0, .6); }
+.reader-head { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 12px 18px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.reader-head b { color: var(--accent); }
+#reader-progress { padding: 8px 18px 0; }
+#reader-text { padding: 4px 22px 24px; line-height: 1.6; font-size: 15px; }
+#reader-text h1 { font-size: 22px; margin: 24px 0 8px; color: var(--accent); }
+#reader-text h2 { font-size: 17px; text-transform: none; letter-spacing: 0; color: var(--text); margin: 22px 0 8px; }
+#reader-text h2.read::after { content: " ✓ read"; color: var(--health); font-size: 12px; font-weight: 400; }
+#reader-text h3 { font-size: 15px; margin: 16px 0 6px; }
+#reader-text p { margin: 8px 0; }
+#reader-text ul, #reader-text ol { margin: 6px 0; padding-left: 24px; }
+#reader-text a { color: var(--mood); }
+#reader-text hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
+#reader-text table { border-collapse: collapse; font-size: 13px; margin: 10px 0; width: 100%; }
+#reader-text th, #reader-text td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; vertical-align: top; }
+#reader-text th { background: var(--panel-2); }
+.feed .tag.library { color: var(--accent); }

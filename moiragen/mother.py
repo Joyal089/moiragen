@@ -44,7 +44,7 @@ import random
 import re
 import uuid
 
-from .config import MEMORY_DIR
+from .config import CREATOR, MEMORY_DIR
 from .early_life import make_room
 from .echo import COMMON as ECHO_COMMON, guard as echo_guard, record_training_example, without_quotes
 from .echo import words as plain_words
@@ -119,6 +119,7 @@ SITUATION_CHOOSE = (
 
 # --- Learning from the nanites (v1.7) ---
 MADE_OF_NANITES = "I am made of my nanites, and I learn from them. I am not all-knowing."
+HOME = f"My home has a Library, a real room where {CREATOR} brings us books to read."   # v4.0
 LEARNING = True            # lessons from nanites who were right; tests of other rules may turn it off
 LEARNED_KEEP = 10          # things learned kept per nanite in his file (all are in the life log)
 ASK_WHY_CHANCE = 0.25      # how often he asks one nanite "why do you think that?" before choosing
@@ -549,6 +550,7 @@ class Moiragen:
         """Who he thinks he is so far: built from his own reflections, plus what he
         has learned from each nanite, and one thing he always knows (v1.7)."""
         lines = f"You know this about yourself: \"{MADE_OF_NANITES}\"\n"
+        lines += f"You know this about your home: \"{HOME}\"\n"          # v4.0: the Library
         if self.self_knowledge:
             lines += ("What you have come to understand about yourself:\n"
                       + "\n".join(f"- {k['text']}" for k in self.self_knowledge[-6:]) + "\n")

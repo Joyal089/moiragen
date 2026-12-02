@@ -98,6 +98,19 @@ def summary_is_supported(claim: str, texts: list[str]) -> bool:
     return all(any(topic <= words for words in known) for topic in topics)
 
 
+# v4.0: a chapter read in the Library is something it read, not something that happened to it.
+# The visit and the reading are real events, but the book's own stories ("a scientist put a red
+# dot on a chimp") never back up a claim that it lived them; only a claim about reading does.
+ABOUT_READING = re.compile(r"\b(?:read|reading|book|books|library|chapter|chapters|learn(?:ed|t|ing)?)\b",
+                           re.IGNORECASE)
+
+
+def lived(e: dict, claim: str) -> bool:
+    """Can this life-log event back up the claim? Not a chapter it read, unless the claim
+    itself talks about reading or learning (v4.0)."""
+    return e.get("kind") != "library_read" or bool(ABOUT_READING.search(claim))
+
+
 def claim_is_supported(claim: str, who: str, question: str, events: list[dict]) -> bool:
     """Is there anything in the real life log that backs this claim up?
 
@@ -126,7 +139,8 @@ def claim_is_supported(claim: str, who: str, question: str, events: list[dict]) 
         return True                      # too little to check: give the benefit of the doubt
     # Its own earlier memories (early-life summaries are among them), but never the line that
     # makes the claim (a claim cannot prove itself).
-    mine = [e for e in events if e.get("who") == who and "text" in e and claim not in str(e["text"])]
+    mine = [e for e in events if e.get("who") == who and "text" in e and claim not in str(e["text"])
+            and lived(e, claim)]
     if any(len(words & _content_words(str(e["text"]))) >= 2 for e in mine):
         return True
     # Spread over several memories: only real ones count here, not words that were corrected.
@@ -233,7 +247,7 @@ def memory_claims(text: str, speaker: str, question: str) -> list[dict]:
 def _texts_of(name: str, events: list[dict], claim: str) -> list[str]:
     """Everything a nanite really said or had happen to it, from the life log: its own
     lines and memories, and its answers inside decisions (never the claim itself)."""
-    texts = [str(e["text"]) for e in events if e.get("who") == name and "text" in e]
+    texts = [str(e["text"]) for e in events if e.get("who") == name and "text" in e and lived(e, claim)]
     for e in events:
         if e.get("kind") == "decision_full":
             texts += [s["text"] for s in e.get("suggestions", []) if s.get("nanite") == name]
