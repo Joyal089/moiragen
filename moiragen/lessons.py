@@ -54,6 +54,14 @@ v3.7, copy checks after lesson 5:
   - Asked once for its own words, a member whose second try copies again (another
     member, the helper or itself) passes its turn: "chose not to ask" in its memory. Both
     attempts stay in the life log, out of memory and the export.
+
+v3.9, comments after lesson 7:
+  - A line with no "?" anywhere that ends with "no question" is a comment, not a question
+    ("They're right. It's persistent. ... no question"). Its words are saved in every
+    memory as a comment the member shared (without the trailing "no question"), and that
+    it chose not to ask. It uses one of its turns. Nobody answers it as a question; the
+    helper may acknowledge it in one short sentence (acknowledge()), or say nothing.
+  - A line with a real question ("?") that ends with "no question" is still a question.
 """
 
 from datetime import datetime
@@ -101,6 +109,19 @@ def _day(when: str) -> str:
     return datetime.fromisoformat(when).strftime("%A %d %B %Y").replace(" 0", " ")
 
 
+ACK_WORDS = 20                              # v3.9: an acknowledgement is one short sentence
+COMMENT_TAIL = re.compile(r"\s*\bno(?: more| other| further)? questions?[\s.!…\"“”‘’']*$", re.IGNORECASE)
+SENTENCE_END = re.compile(r"[.!?…]+[\"”’']?\s+\S")   # a sentence ending with more after it
+
+
+def is_comment(text: str) -> bool:
+    """v3.9: no "?" anywhere and it ends with "no question": a comment, not a question.
+    ("Is it...? No question." still has a real question, so it is still a question.)"""
+    text = text or ""
+    rest = without_no_question(text)
+    return "?" not in text and "？" not in text and bool(rest) and rest != text.strip()
+
+
 def has_no_question(text: str) -> bool:
     """Did it say it has no question? Only if it says so and asks nothing ("?")."""
     return "?" not in text and bool(NO_QUESTION.search(text.strip().strip("\"“”")))
@@ -143,6 +164,8 @@ class Lesson:
         self.paused = False                  # v3.6: a prompt was too long; resume it later
         self.passes = {name: 0 for name in ORDER}    # v3.7: turns passed after copying twice
         self.passed: list[str] = []          # who passed, in order (shown in heard())
+        self.comments: list[dict] = []       # v3.9: {"who", "text", "ack"}: comments, not questions
+        self.last_comment: dict | None = None    # the comment the helper may acknowledge now
 
     @property
     def label(self) -> str:
@@ -151,7 +174,7 @@ class Lesson:
     def state(self) -> dict:
         return {"id": self.id, "title": self.title, "by": self.by, "time": self.time, "qa": self.qa,
                 "pending": self.pending, "asked": self.asked, "finished": sorted(self.finished),
-                "done": self.done, "paused": self.paused, "said_by": SAID_BY}
+                "done": self.done, "paused": self.paused, "said_by": SAID_BY, "comments": self.comments}
 
     @property
     def done(self) -> bool:
@@ -187,6 +210,14 @@ class Lesson:
                 if lesson.asked[e["who"]] + lesson.passes[e["who"]] >= MAX_QUESTIONS:
                     lesson.finished.add(e["who"])
                 last = e["who"]
+            elif e["kind"] == "lesson_commented":          # v3.9: a comment uses one turn
+                lesson.passes[e["who"]] += 1
+                lesson.comments.append({"who": e["who"], "text": e["comment"], "ack": None})
+                if lesson.asked[e["who"]] + lesson.passes[e["who"]] >= MAX_QUESTIONS:
+                    lesson.finished.add(e["who"])
+                last = e["who"]
+            elif e["kind"] == "lesson_acknowledged" and lesson.comments:
+                lesson.comments[-1]["ack"] = e["text"]
         lesson.turn = ORDER.index(last) + 1 if last else 0
         echo_guard.allow(lesson.text)
         log_event("lesson_resumed", "mind", lesson=lesson_id, title=lesson.title, questions=len(lesson.qa))
@@ -230,7 +261,7 @@ class Lesson:
     # ---------- 2. the next question ----------
 
     def heard(self) -> str:
-        if not self.qa:
+        if not self.qa and not self.passed and not self.comments:
             return "Nobody has asked a question yet."
         lines = []
         for q in self.qa:
@@ -241,6 +272,10 @@ class Lesson:
             else:
                 lines.append(f"  {SAID_BY} answered: \"{q['answer']}\"")
         lines += [f"- {name} chose not to ask this turn." for name in self.passed]
+        for c in self.comments:                          # v3.9
+            lines.append(f"- {c['who']} shared a comment, not a question: \"{c['text']}\"")
+            if c.get("ack"):
+                lines.append(f"  {SAID_BY} said: \"{c['ack']}\"")
         return "Questions already asked after this lesson, and their answers:\n" + "\n".join(lines)
 
     def ask_prompt(self, who: str) -> str:
@@ -256,6 +291,7 @@ class Lesson:
         None, "number", "done"}. The question waits for answer() before the next one."""
         if self.pending:
             raise ValueError(f"{self.pending['who']}'s question is waiting for its answer first.")
+        self.last_comment = None                     # an acknowledgement only right after a comment
         while len(self.finished) < len(ORDER):
             who = ORDER[self.turn % len(ORDER)]
             self.turn += 1
@@ -280,6 +316,9 @@ class Lesson:
                 if notify:
                     notify("lesson_no_question", lesson=self.id, who=who, after=self.asked[who])
                 continue
+            if is_comment(text):                         # v3.9: words shared, not a question
+                self._honesty(who, minds, text)
+                return self.comment(who, text, minds, notify)
             self.asked[who] += 1
             if self.asked[who] + self.passes[who] >= MAX_QUESTIONS:
                 self.finished.add(who)
@@ -372,6 +411,51 @@ class Lesson:
             others.add(HELPER, q["answer"], NANITES)
         mine = " ".join(QUOTED.sub(" ", without_no_question(text)).split())
         return bool(mine) and others.check(mine, NANITES, speaker=who).too_similar
+
+    def comment(self, who: str, said: str, minds: dict, notify=None) -> dict:
+        """v3.9: a comment, not a question. Its words go into every memory as a comment it
+        shared, and that it chose not to ask; it uses one of its turns. Nothing waits for an
+        answer. Returns {"who", "comment", "question": None, "number": 0, "done": False}."""
+        text = COMMENT_TAIL.sub("", said).strip()     # only the words "no question" go; the rest as said
+        self.passes[who] += 1
+        if self.asked[who] + self.passes[who] >= MAX_QUESTIONS:
+            self.finished.add(who)
+        self.comments.append({"who": who, "text": text, "ack": None})
+        self.last_comment = self.comments[-1]
+        log_event("lesson_commented", who, lesson=self.id, comment=text, said=said, after=self.asked[who])
+        head = f"{self.label}, {_day(self.time)}, after \"{self.title}\": "
+        for name, mind in minds.items():
+            if name == who:
+                mind.remember("lesson_comment", f"{head}I shared a comment, not a question: \"{text}\" "
+                                                "I chose not to ask this turn.", lesson=self.id)
+            else:
+                mind.remember("lesson_comment", f"{head}{who} shared a comment, not a question: \"{text}\"",
+                              lesson=self.id, by=who)
+            mind.save()
+        if notify:
+            notify("lesson_comment", lesson=self.id, who=who, text=text)
+        return {"who": who, "comment": text, "question": None, "number": 0, "done": False}
+
+    def acknowledge(self, text: str, minds: dict, notify=None) -> dict:
+        """v3.9: the helper may acknowledge the comment just shared, briefly and warmly, in
+        one short sentence (never an answer to a question). Saved in every memory."""
+        text = " ".join((text or "").split())
+        if not self.last_comment:
+            raise ValueError("There is no comment to acknowledge right now.")
+        if self.last_comment.get("ack"):
+            raise ValueError("That comment was already acknowledged.")
+        if not text or len(SENTENCE_END.findall(text.rstrip(".!…"))) > 0 or len(text.split()) > ACK_WORDS:
+            raise ValueError(f"An acknowledgement is one short sentence (at most {ACK_WORDS} words).")
+        who = self.last_comment["who"]
+        self.last_comment["ack"] = text
+        log_event("lesson_acknowledged", HELPER, lesson=self.id, to=who, text=text)
+        for mind in minds.values():
+            mind.remember("lesson_ack", f"{self.label}, {_day(self.time)}, after \"{self.title}\": "
+                                        f"{who} shared a comment, and {SAID_BY} said: \"{text}\"", lesson=self.id)
+            mind.save()
+        if notify:
+            notify("lesson_acknowledged", lesson=self.id, who=who, text=text)
+        return {"who": who, "comment": self.last_comment["text"], "ack": text}
 
     def pass_turn(self, who: str, attempts: list[str], minds: dict, notify=None) -> None:
         """v3.7: it copied again after being asked for its own words, so it passes this turn.

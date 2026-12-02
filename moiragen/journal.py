@@ -143,6 +143,10 @@ def render(e: dict) -> str | None:
                   if e.get("member_answer") else "")
         return (f"- {at} **{e.get('who')} asked:** {clean(e.get('question'))}\n{member}"
                 f"  - *{e.get('answered_by')}{' added' if member else ''}:* {clean(e.get('answer'))}")
+    if k == "lesson_commented":                      # v3.9
+        return f"- {at} **{who} shared a comment, not a question:** \"{clean(e.get('comment'))}\" _(it chose not to ask this turn)_"
+    if k == "lesson_acknowledged":
+        return f"- {at} _Claude Code said to {e.get('to')}:_ \"{clean(e.get('text'))}\""
     if k == "lesson_passed":
         return f"- {at} _({who} copied again after being asked for its own words, so it chose not to ask this turn)_"
     if k == "lesson_nudge":

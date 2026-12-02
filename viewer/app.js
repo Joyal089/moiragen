@@ -847,6 +847,16 @@ function handleEvent(e) {
       messageReply(e);
       feed("message", e.text ? `${e.who} replies: ${e.text}` : `${e.who} says nothing`, e.time);
       break;
+    case "lesson_comment":                // v3.9: a comment, not a question
+      $("lesson-qa").append(html("li", "lesson-none", `${e.who} shared a comment (not a question): ${e.text}`));
+      $("lesson-status").textContent = "";
+      setThinking(e.who, false);
+      feed("lesson", `${e.who} shares a comment: ${e.text}`, e.time);
+      break;
+    case "lesson_acknowledged":
+      $("lesson-qa").append(html("li", "lesson-none", `Claude Code: ${e.text}`));
+      feed("lesson", `Claude Code to ${e.who}: ${e.text}`, e.time);
+      break;
     case "lesson_pass":
       $("lesson-qa").append(html("li", "lesson-none", `${e.who} chose not to ask this turn.`));
       setThinking(e.who, false);

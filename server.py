@@ -33,6 +33,8 @@ Endpoints:
     POST /api/lesson/answer {"answer": "..."}   the helper's answer to the waiting question
     GET  /api/lesson                 the lesson so far: questions, answers, whose question waits
     POST /api/lesson/resume {"id": "l..."}   v3.6: go on with a paused lesson (from the life log)
+    POST /api/lesson/acknowledge {"text": "..."}   v3.9: after a comment (not a question), one
+                         short, warm sentence from the helper (optional)
     POST /api/message    {"text": "...", "by": "<name>"}   v3.8: a message from the creator, shared
                          word for word; each member may reply once or say nothing (not a lesson:
                          no judging, no scores, no health changes; all nanites need energy above 70)
@@ -102,6 +104,10 @@ class MessageBody(BaseModel):
 
 class LessonResumeBody(BaseModel):
     id: str
+
+
+class LessonAckBody(BaseModel):
+    text: str
 
 
 class TurnRoundsBody(BaseModel):
@@ -252,6 +258,10 @@ def create_app(mind: Mind | None = None, start_mind: bool = True) -> FastAPI:
     @app.post("/api/lesson/answer")
     async def lesson_answer(body: LessonAnswerBody):
         return await run_job(app.state.mind.lesson_answer, body.answer)
+
+    @app.post("/api/lesson/acknowledge")
+    async def lesson_acknowledge(body: LessonAckBody):
+        return await run_job(app.state.mind.lesson_acknowledge, body.text)
 
     @app.post("/api/lesson/resume")
     async def lesson_resume(body: LessonResumeBody):

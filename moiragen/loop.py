@@ -328,6 +328,10 @@ class Mind:
         """The helper's answer to the waiting question; everyone hears and remembers it."""
         return self.call(self.handle_lesson_answer, text, timeout=timeout)
 
+    def lesson_acknowledge(self, text: str, timeout: float = 120) -> dict:
+        """v3.9: one short, warm sentence after a comment (not an answer)."""
+        return self.call(self.handle_lesson_acknowledge, text, timeout=timeout)
+
     def resume_lesson(self, lesson_id: str, timeout: float = 120) -> dict:
         """v3.6: go on with a lesson that paused or was cut off (rebuilt from the life log)."""
         return self.call(self.handle_resume_lesson, lesson_id, timeout=timeout)
@@ -436,6 +440,11 @@ class Mind:
         out = self.lesson.next_question(self._minds(), notify=self.emit)
         self._vitals()
         return out
+
+    def handle_lesson_acknowledge(self, text: str) -> dict:
+        if not self.lesson:
+            raise ValueError("There is no lesson yet.")
+        return self.lesson.acknowledge(text, self._minds(), notify=self.emit)
 
     def handle_lesson_answer(self, text: str) -> dict:
         if not self.lesson:
