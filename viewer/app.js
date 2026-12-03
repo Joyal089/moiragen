@@ -544,6 +544,14 @@ function lessonAnswer(e) {
   feed("lesson", `Claude Code ${verb} for ${e.who}: ${e.answer}`, e.time);
 }
 
+// v4.1: a private message goes to some members only (to Moiragen alone), with context first
+const privateTo = (m) => (m.to && m.to.length < 4 ? m.to.join(", ") : "");
+function messageShown(m) {
+  const to = privateTo(m);
+  return { title: `Message from ${m.by}${to ? ` to ${to} (private)` : ""}`, by: m.by, time: m.time,
+           text: m.before ? `${m.before}\n\n${m.text}` : m.text };
+}
+
 // v3.8: a message from the creator (not a lesson) shows in the same panel, with each reply
 function messageReply(e) {
   const li = e.text ? html("li", "lesson-q", `${e.who}: ${e.text}`)
@@ -557,7 +565,7 @@ async function messageLoad() {         // after a reload: the latest message and
   try {
     const s = await (await fetch("/api/message")).json();
     if (!s.id) return;
-    lessonShow({ title: `Message from ${s.by}`, by: s.by, time: s.time, text: s.text });
+    lessonShow(messageShown(s));
     for (const r of s.replies) messageReply(r);
   } catch { /* no message yet */ }
 }
@@ -970,8 +978,8 @@ function handleEvent(e) {
     case "lesson_member_answer": lessonMemberAnswer(e); break;
     case "lesson_no_question": lessonNone(e); break;
     case "creator_message":
-      lessonShow({ title: `Message from ${e.by}`, by: e.by, time: e.time, text: e.text });
-      feed("message", `${e.by} shares a message`, e.time);
+      lessonShow(messageShown(e));
+      feed("message", `${e.by} shares a ${privateTo(e) ? `private message with ${privateTo(e)}` : "message"}`, e.time);
       break;
     case "message_thinking":
       $("lesson-status").textContent = `${e.who} may reply, or say nothing…`;

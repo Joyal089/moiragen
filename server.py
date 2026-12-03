@@ -27,6 +27,10 @@ Endpoints:
     POST /api/turnrounds {"rounds": 4}                        Turn Rounds (v3.1): everyone takes turns
                          asking, answering and replying; no judging (moiragen/turnrounds.py)
     POST /api/moiragen   {"text": "..."}  talk to Moiragen himself, without the nanites (v3.1)
+    POST /api/moiragen/message {"text": "...", "before": "...", "by": "<name>"}   v4.1: a private
+                         message from the creator to Moiragen only, word for word ("before" is
+                         shown first); he may reply once or say nothing; no judging, no copy
+                         check, kept out of the export; the nanites are not part of it
     POST /api/lesson     {"title": "...", "text": "...", "by": "<name>"}   Lessons (v3.3): share a
                          lesson word for word with everyone (all nanites need energy above 70)
     POST /api/lesson/next            the next member asks a question, or says it has none
@@ -108,6 +112,12 @@ class LessonAnswerBody(BaseModel):
 
 class MessageBody(BaseModel):
     text: str
+    by: str = ""
+
+
+class PrivateMessageBody(BaseModel):
+    text: str
+    before: str = ""      # context shown first, e.g. his question that was never heard
     by: str = ""
 
 
@@ -261,6 +271,14 @@ def create_app(mind: Mind | None = None, start_mind: bool = True) -> FastAPI:
         if not body.text.strip():
             raise HTTPException(400, "Empty message")
         return await run_job(app.state.mind.talk_to_moiragen, body.text.strip())
+
+    @app.post("/api/moiragen/message")
+    async def private_message(body: PrivateMessageBody):
+        """v4.1: a private message from the creator to Moiragen only, word for word."""
+        if not body.text.strip():
+            raise HTTPException(400, "The message is empty")
+        return await run_job(app.state.mind.private_message, body.text.strip(), body.before.strip(),
+                             body.by.strip() or CREATOR)
 
     @app.post("/api/lesson")
     async def lesson(body: LessonBody):

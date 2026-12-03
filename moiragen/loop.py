@@ -348,6 +348,12 @@ class Mind:
     def message_state(self) -> dict:
         return self.message.state() if self.message else {}
 
+    def private_message(self, text: str, before: str = "", by: str = CREATOR, timeout: float = 600) -> dict:
+        """v4.1: a private message from the creator to Moiragen only (the nanites are not part of
+        it). `before` is shown first, e.g. his question that was never heard. He may reply once or
+        say nothing. No judging, no copy check, kept out of the export."""
+        return self.call(self.handle_private_message, text, before, by, timeout=timeout)
+
     def library_read(self, book: str, message: str = "", parts: int | None = None, timeout: float = 3600) -> dict:
         """v4.0 (library.py): the visit to the Library. The first time, the creator's words are
         shared; then they read the book part by part (all that is left, or `parts` of it), each
@@ -498,6 +504,14 @@ class Mind:
         self.lesson = BookQuestions.start(book, rng=self.rng)
         self.lesson.give(self._minds(), notify=self.emit)
         return self.lesson.state()
+
+    def handle_private_message(self, text: str, before: str, by: str) -> dict:
+        if self.lesson and not self.lesson.done:
+            raise ValueError(f"The lesson \"{self.lesson.title}\" is still going on.")
+        self.message = CreatorMessage(text, by, rng=self.rng, to=["Moiragen"], before=before)
+        self.message.share(self._minds(), notify=self.emit)
+        self.message.reply_all(self._minds(), notify=self.emit)
+        return self.message.state()
 
     def handle_talk_to_moiragen(self, text: str) -> dict:
         self.emit("chat", **{"from": "user", "to": "Moiragen", "text": text})

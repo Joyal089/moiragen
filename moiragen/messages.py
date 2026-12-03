@@ -12,6 +12,10 @@ How it goes:
              A reply is saved in every memory with the date. Saying nothing is kept only in
              the member's own memory ("I chose to say nothing.").
 
+v4.1, a private message: with to=["Moiragen"] the message goes only to him (the nanites are not
+part of it and keep no memory of it), and `before` is context shown first and saved with it, for
+example a question of his that was never heard ("On 2 December in the Library, you asked: ...").
+
 No questions are required. Log events: "message_shared", "message_replied", "message_quiet" (memory kinds are
 "creator_message" and "creator_message_reply", so nothing is counted twice).
 
@@ -60,9 +64,11 @@ def says_nothing(text: str) -> bool:
 class CreatorMessage:
     """One message from the creator and the replies to it."""
 
-    def __init__(self, text: str, by: str = CREATOR, rng=None):
+    def __init__(self, text: str, by: str = CREATOR, rng=None, to: list[str] | None = None, before: str = ""):
         self.id = "c" + uuid.uuid4().hex[:7]
         self.text, self.by = text, by
+        self.to = [w for w in ORDER if w in to] if to else list(ORDER)   # v4.1: who it is for
+        self.before = before.strip()         # v4.1: context shown first, e.g. his unheard question
         self.time = datetime.now().isoformat(timespec="seconds")
         self.rng = rng or random.Random()
         self.replies: list[dict] = []        # {"who", "text"}; silence is {"who", "text": None}
@@ -72,21 +78,24 @@ class CreatorMessage:
         return f"Message from {self.by}"
 
     def state(self) -> dict:
-        return {"id": self.id, "by": self.by, "time": self.time, "text": self.text,
-                "replies": self.replies, "done": len(self.replies) == len(ORDER)}
+        return {"id": self.id, "by": self.by, "time": self.time, "text": self.text, "to": self.to,
+                "before": self.before, "replies": self.replies, "done": len(self.replies) == len(self.to)}
 
     # ---------- 1. share ----------
 
     def share(self, minds: dict, notify=None) -> None:
         """Share the message, word for word, and save it in every memory with the date."""
         echo_guard.allow(self.text)                  # anyone may use the message's own words
-        log_event("message_shared", "mind", message=self.id, by=self.by, text=self.text)
-        for mind in minds.values():
-            mind.remember("creator_message", f"{self.label}, {_day(self.time)}. {self.by} said: {self.text}",
-                          message=self.id, by=self.by)
-            mind.save()
+        log_event("message_shared", "mind", message=self.id, by=self.by, text=self.text,
+                  **({"to": self.to, "before": self.before} if self.to != ORDER or self.before else {}))
+        first = f"{self.before} " if self.before else ""
+        for name in self.to:
+            minds[name].remember("creator_message", f"{self.label}, {_day(self.time)}. {first}{self.by} said: "
+                                                    f"{self.text}", message=self.id, by=self.by)
+            minds[name].save()
         if notify:
-            notify("creator_message", message=self.id, by=self.by, text=self.text, time=self.time)
+            notify("creator_message", message=self.id, by=self.by, text=self.text, time=self.time,
+                   to=self.to, before=self.before)
 
     # ---------- 2. replies ----------
 
@@ -97,6 +106,12 @@ class CreatorMessage:
         return "Replies so far:\n" + "\n".join(f"- {r['who']}: \"{r['text']}\"" for r in said)
 
     def prompt(self) -> str:
+        if self.to != ORDER:                 # v4.1: a private message, only for those it is for
+            first = f"{self.before}\n\n" if self.before else ""
+            return (f"{self.by} (the human) shares a private message with you. It is not a lesson and not a "
+                    f"test, and there is nothing you have to say.\n\n{first}{self.text}\n\n"
+                    f"You may reply once, in your own words, to {self.by}. "
+                    "If you would rather say nothing, write only: no reply.")
         return (f"{self.by} (the human) shares a message with you. It is not a lesson and not a test, "
                 f"and there is nothing you have to say.\n\n{self.text}\n\n{self.heard()}\n\n"
                 f"You may reply once, in your own words, to {self.by} or to anyone here. "
@@ -104,7 +119,7 @@ class CreatorMessage:
 
     def reply_all(self, minds: dict, notify=None) -> list[dict]:
         """Each member, in turn, may reply once or say nothing."""
-        for who in ORDER:
+        for who in self.to:
             if any(r["who"] == who for r in self.replies):
                 continue
             if notify:
@@ -143,6 +158,8 @@ class CreatorMessage:
         else:
             log_event("message_replied", who, message=self.id, text=text)
             for name, mind in minds.items():
+                if name not in self.to:              # v4.1: a private message stays private
+                    continue
                 said = "I replied" if name == who else f"{who} replied"
                 mind.remember("creator_message_reply", f"{self.label}, {day}: {said}: \"{text}\"",
                               message=self.id, by=who)
